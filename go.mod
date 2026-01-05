@@ -1,6 +1,6 @@
 module github.com/jlargs64/yap
 
-go 1.25.5
+go 1.25
 
 require (
 	github.com/charmbracelet/log v0.4.2

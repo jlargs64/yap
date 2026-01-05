@@ -1,0 +1,39 @@
+services:
+  db:
+    image: "postgres:latest"
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+    env_file:
+      - .env.dev
+    volumes:
+      - yap_pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  api:
+    image: "justinlargo/yap-server:0.1.0"
+    build: .
+    ports: ["${PORT}:${PORT}"]
+    depends_on:
+      db:
+        condition: "service_healthy"
+    develop:
+      watch:
+        - action: rebuild
+          path: .
+          target: builder
+          ignore:
+            - .git
+            - .env*
+            - "*.md"
+            - yap-server
+            - compose-dev.yaml
+            - Dockerfile
+    env_file:
+      - .env.dev
+volumes:
+  yap_pg_data:

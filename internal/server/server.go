@@ -2,19 +2,23 @@
 package server
 
 import (
+	"database/sql"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/log"
 	"github.com/go-chi/chi/v5"
+	"github.com/jlargs64/yap/internal/routes"
 )
 
 type Server struct {
-	port      string
-	env       string
+	Port      string
+	Env       string
 	jwtSecret string
 	dbURL     string
+	db        *sql.DB
 }
 
 const (
@@ -22,14 +26,16 @@ const (
 	defaultEnv       = "dev"
 	defaultDBURL     = "postgres://postgres:password@localhost:5432/yap?sslmode=disable"
 	defaultJWTSecret = "changeme!"
+	DevEnv           = "dev"
+	ProdEnv          = "prod"
 )
 
 // New creates a new instance of a yap API server
-func New(options ...func(*Server)) *Server {
+func New(options ...func(*Server)) (*Server, error) {
 	// Create a default server
 	server := &Server{
-		port:      defaultPort,
-		env:       defaultEnv,
+		Port:      defaultPort,
+		Env:       defaultEnv,
 		jwtSecret: defaultJWTSecret,
 		dbURL:     defaultDBURL,
 	}
@@ -39,18 +45,26 @@ func New(options ...func(*Server)) *Server {
 		opt(server)
 	}
 
-	return server
+	// Establish DB connection
+	db, err := sql.Open("postgres", server.dbURL)
+	if err != nil {
+		return &Server{}, fmt.Errorf("could not open db connection: %w", err)
+	}
+	server.db = db
+
+	return server, nil
 }
 
 // Start starts the API server
 func (s *Server) Start() {
 	r := chi.NewRouter()
 
-	log.Info("Server running on", "port", s.port)
+	// Mount routes
+	routes.Health(r)
 
-	// TODO: add func for mounting routes more cleanly
+	log.Info("Server running on", "port", s.Port)
 
-	if err := http.ListenAndServe(":"+s.port, r); err != nil {
+	if err := http.ListenAndServe(":"+s.Port, r); err != nil {
 		log.Fatal("there was a problem starting the http server for yap:", "err", err)
 	}
 }
@@ -59,14 +73,16 @@ func (s *Server) Start() {
 func WithPort(port string) func(*Server) {
 	p := port
 	if len(port) == 0 {
+		log.Warn("port specified was empty, using default port", "defaultPort", defaultPort)
 		p = defaultPort
 	}
 	_, err := strconv.Atoi(p)
 	if err != nil {
-		log.Fatal("could not specify a port for the server:", "err", err)
+		log.Warn("could not specify a port for the server:", "err", err, "using default port", "defaultPort", defaultPort)
+		p = defaultPort
 	}
 	return func(s *Server) {
-		s.port = p
+		s.Port = p
 	}
 }
 
@@ -74,12 +90,38 @@ func WithPort(port string) func(*Server) {
 func WithEnv(env string) func(*Server) {
 	e := strings.ToLower(env)
 	if len(env) == 0 {
+		log.Warn("could not specify the env for the server:", "using default env", "defaultEnv", defaultEnv)
 		e = defaultEnv
 	}
-	if e != "dev" && e != "prod" {
+	if e != DevEnv && e != ProdEnv {
+		log.Warn("an invalid env choice was provided", "env", env, "using default env", "defaultEnv", defaultEnv)
 		e = defaultEnv
 	}
 	return func(s *Server) {
-		s.env = e
+		s.Env = e
+	}
+}
+
+// WithJWTSecret defines the JWT secret on the yap server
+func WithJWTSecret(secret string) func(*Server) {
+	sec := secret
+	if len(sec) == 0 {
+		log.Warn("could not specify the jwt secret for the server:", "using default secret", "defaultSecret", defaultJWTSecret)
+		sec = defaultJWTSecret
+	}
+	return func(s *Server) {
+		s.jwtSecret = sec
+	}
+}
+
+// WithDBURL defines the db url on the yap server
+func WithDBURL(dbURL string) func(*Server) {
+	d := dbURL
+	if len(d) == 0 {
+		log.Warn("could not specify the db url for the server:", "using default db url", "defaultDBURL", defaultDBURL)
+		d = defaultDBURL
+	}
+	return func(s *Server) {
+		s.dbURL = d
 	}
 }
