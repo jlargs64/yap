@@ -5,7 +5,7 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -o yap-server cmd/api/main.go
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o yap-server cmd/api/main.go
 
 FROM registry.access.redhat.com/ubi9/ubi-micro:9.7
 

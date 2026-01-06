@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jlargs64/yap/internal/routes"
 )
 
@@ -59,8 +60,13 @@ func New(options ...func(*Server)) (*Server, error) {
 func (s *Server) Start() {
 	r := chi.NewRouter()
 
+	// Use middlewares
+	r.Use(middleware.Heartbeat("/"))
+	r.Use(middleware.Logger)
+	r.Use(middleware.Recoverer)
+
 	// Mount routes
-	routes.Health(r)
+	r.Mount("/api/v1", v1Router())
 
 	log.Info("Server running on", "port", s.Port)
 
@@ -124,4 +130,11 @@ func WithDBURL(dbURL string) func(*Server) {
 	return func(s *Server) {
 		s.dbURL = d
 	}
+}
+
+// v1Router mounts the routes of the v1 version of the API
+func v1Router() http.Handler {
+	r := chi.NewRouter()
+	routes.Health(r)
+	return r
 }

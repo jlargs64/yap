@@ -30,6 +30,7 @@ services:
             - .git
             - .env*
             - "*.md"
+            - sql/*
             - yap-server
             - compose-dev.yaml
             - Dockerfile
