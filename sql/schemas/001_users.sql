@@ -7,6 +7,7 @@ CREATE TABLE users (
     last_logged_in TIMESTAMP,
     favorite_color TEXT NOT NULL DEFAULT '149BFC',
     birthday DATE,
+    is_deleted BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP DEFAULT now(),
 
@@ -20,11 +21,11 @@ CREATE TABLE users (
     ),
     CONSTRAINT password_length CHECK (char_length(hashed_password) >= 60),
     CONSTRAINT valid_birthday CHECK (
-        birthday IS NULL OR birthday <= current_date
+        birthday IS null OR birthday <= current_date
     ),
     CONSTRAINT color_format CHECK (favorite_color ~ '^[0-9A-Fa-f]{6}$'),
     CONSTRAINT minimum_age CHECK (
-        birthday IS NULL OR birthday <= current_date - INTERVAL '13 years'
+        birthday IS null OR birthday <= current_date - INTERVAL '13 years'
     )
 );
 

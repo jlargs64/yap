@@ -7,12 +7,88 @@ package database
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/google/uuid"
 )
 
+const getActiveUserById = `-- name: GetActiveUserById :one
+SELECT id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
+FROM users
+WHERE id = $1 AND is_deleted = false
+`
+
+func (q *Queries) GetActiveUserById(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRowContext(ctx, getActiveUserById, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.HashedPassword,
+		&i.LastLoggedIn,
+		&i.FavoriteColor,
+		&i.Birthday,
+		&i.IsDeleted,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getActiveUsers = `-- name: GetActiveUsers :many
+SELECT
+    id,
+    username,
+    email,
+    favorite_color
+FROM users
+WHERE is_deleted = false
+LIMIT $1 OFFSET $2
+`
+
+type GetActiveUsersParams struct {
+	Limit  int32
+	Offset int32
+}
+
+type GetActiveUsersRow struct {
+	ID            uuid.UUID
+	Username      string
+	Email         string
+	FavoriteColor string
+}
+
+func (q *Queries) GetActiveUsers(ctx context.Context, arg GetActiveUsersParams) ([]GetActiveUsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, getActiveUsers, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetActiveUsersRow
+	for rows.Next() {
+		var i GetActiveUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Email,
+			&i.FavoriteColor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getUserById = `-- name: GetUserById :one
-SELECT id, username, email, hashed_password, last_logged_in, favorite_color, birthday, created_at, updated_at
+SELECT id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
 FROM users
 WHERE id = $1
 `
@@ -28,6 +104,7 @@ func (q *Queries) GetUserById(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.LastLoggedIn,
 		&i.FavoriteColor,
 		&i.Birthday,
+		&i.IsDeleted,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -82,4 +159,86 @@ func (q *Queries) GetUsers(ctx context.Context, arg GetUsersParams) ([]GetUsersR
 		return nil, err
 	}
 	return items, nil
+}
+
+const hardDeleteUser = `-- name: HardDeleteUser :exec
+DELETE FROM users
+WHERE id = $1
+`
+
+func (q *Queries) HardDeleteUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, hardDeleteUser, id)
+	return err
+}
+
+const softDeleteUser = `-- name: SoftDeleteUser :one
+UPDATE users
+SET is_deleted = true
+WHERE id = $1
+RETURNING id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
+`
+
+func (q *Queries) SoftDeleteUser(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRowContext(ctx, softDeleteUser, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.HashedPassword,
+		&i.LastLoggedIn,
+		&i.FavoriteColor,
+		&i.Birthday,
+		&i.IsDeleted,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateUser = `-- name: UpdateUser :one
+UPDATE users
+SET
+    email = $2,
+    username = $3,
+    hashed_password = $4,
+    birthday = $5,
+    favorite_color = $6,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
+`
+
+type UpdateUserParams struct {
+	ID             uuid.UUID
+	Email          string
+	Username       string
+	HashedPassword string
+	Birthday       sql.NullTime
+	FavoriteColor  string
+}
+
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error) {
+	row := q.db.QueryRowContext(ctx, updateUser,
+		arg.ID,
+		arg.Email,
+		arg.Username,
+		arg.HashedPassword,
+		arg.Birthday,
+		arg.FavoriteColor,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.HashedPassword,
+		&i.LastLoggedIn,
+		&i.FavoriteColor,
+		&i.Birthday,
+		&i.IsDeleted,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

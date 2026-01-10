@@ -19,6 +19,7 @@ type User struct {
 	LastLoggedIn   sql.NullTime
 	FavoriteColor  string
 	Birthday       sql.NullTime
+	IsDeleted      bool
 	CreatedAt      time.Time
 	UpdatedAt      sql.NullTime
 }
