@@ -2,11 +2,15 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/charmbracelet/log"
 	"github.com/go-chi/chi/v5"
@@ -21,7 +25,8 @@ type Server struct {
 	Env       string
 	jwtSecret string
 	dbURL     string
-	db        *database.Queries
+	queries   *database.Queries
+	db        *sql.DB
 }
 
 const (
@@ -53,7 +58,16 @@ func New(options ...func(*Server)) (*Server, error) {
 	if err != nil {
 		return &Server{}, fmt.Errorf("could not open db connection: %w", err)
 	}
-	server.db = database.New(db)
+	err = db.Ping()
+	if err != nil {
+		return &Server{}, fmt.Errorf("could not ping db: %w", err)
+	}
+	// TODO: make these function builder values w/ defaults + env variable mapping
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(5)
+	db.SetConnMaxLifetime(5 * time.Minute)
+	server.db = db
+	server.queries = database.New(db)
 
 	return server, nil
 }
@@ -71,9 +85,38 @@ func (s *Server) Start() {
 	r.Mount("/api/v1", v1Router(s))
 
 	log.Info("Server running on", "port", s.Port)
+	httpServer := &http.Server{
+		Addr:    ":" + s.Port,
+		Handler: r,
+	}
+	go func() {
+		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatal("Server could not listen and server error:", "err", err)
+		}
+	}()
 
-	if err := http.ListenAndServe(":"+s.Port, r); err != nil {
-		log.Fatal("there was a problem starting the http server for yap:", "err", err)
+	// Handle graceful shutdown
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		syscall.SIGINT,
+		syscall.SIGTERM)
+	defer stop()
+	// Block until shutdown signal(s) sent
+	<-ctx.Done()
+	// Start the shutdown
+	log.Info("Shutdown signal received, cleaning up active connections")
+	// Allow the server to finish new requests in ~10s
+	shutdownCtx, cancel := context.WithTimeout(context.Background(),
+		10*time.Second)
+	defer cancel()
+	// Stop accepting new connections and close existing connections
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Error("Could not shutdown server", "err", err)
+	}
+	// Close the DB connections
+	err := s.db.Close()
+	if err != nil {
+		log.Error("Could not close db connection", "err", err)
 	}
 }
 
@@ -142,7 +185,7 @@ func v1Router(s *Server) http.Handler {
 
 	// Mount users
 	userHandler := handlers.NewUserHandler(
-		s.db,
+		s.queries,
 		s.jwtSecret)
 	routes.MountUserRouter(r, userHandler)
 	return r

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -10,8 +11,14 @@ import (
 	"github.com/jlargs64/yap/internal/database"
 )
 
+type UserQuerier interface {
+	GetUserById(ctx context.Context, id uuid.UUID) (database.User, error)
+	GetUserByEmail(ctx context.Context, email string) (database.User, error)
+	GetUserByUsername(ctx context.Context, username string) (database.User, error)
+}
+
 type UserHandler struct {
-	db        *database.Queries
+	db        UserQuerier
 	jwtSecret string
 }
 
@@ -59,7 +66,7 @@ func (h *UserHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 		userID, parseErr := uuid.Parse(queryValue)
 		if parseErr != nil {
 			SendErrorResponse(w,
-				http.StatusInternalServerError,
+				http.StatusBadRequest,
 				ParseUUIDErrorMsg,
 				parseErr)
 			return
