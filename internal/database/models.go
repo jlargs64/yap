@@ -18,7 +18,7 @@ type User struct {
 	HashedPassword string
 	LastLoggedIn   sql.NullTime
 	FavoriteColor  string
-	Birthday       sql.NullTime
+	Birthday       time.Time
 	IsDeleted      bool
 	CreatedAt      time.Time
 	UpdatedAt      sql.NullTime

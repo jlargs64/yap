@@ -1,4 +1,4 @@
-// Package server facilitates the creation and management of yap API REST servers
+// Package server facilitate the creation and management of yap API REST servers
 package server
 
 import (
@@ -11,6 +11,8 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jlargs64/yap/internal/database"
+	"github.com/jlargs64/yap/internal/handlers"
 	"github.com/jlargs64/yap/internal/routes"
 )
 
@@ -19,7 +21,7 @@ type Server struct {
 	Env       string
 	jwtSecret string
 	dbURL     string
-	db        *sql.DB
+	db        *database.Queries
 }
 
 const (
@@ -51,7 +53,7 @@ func New(options ...func(*Server)) (*Server, error) {
 	if err != nil {
 		return &Server{}, fmt.Errorf("could not open db connection: %w", err)
 	}
-	server.db = db
+	server.db = database.New(db)
 
 	return server, nil
 }
@@ -66,7 +68,7 @@ func (s *Server) Start() {
 	r.Use(middleware.Recoverer)
 
 	// Mount routes
-	r.Mount("/api/v1", v1Router())
+	r.Mount("/api/v1", v1Router(s))
 
 	log.Info("Server running on", "port", s.Port)
 
@@ -133,8 +135,15 @@ func WithDBURL(dbURL string) func(*Server) {
 }
 
 // v1Router mounts the routes of the v1 version of the API
-func v1Router() http.Handler {
+func v1Router(s *Server) http.Handler {
 	r := chi.NewRouter()
+	// Mount health check route
 	routes.Health(r)
+
+	// Mount users
+	userHandler := handlers.NewUserHandler(
+		s.db,
+		s.jwtSecret)
+	routes.MountUserRouter(r, userHandler)
 	return r
 }

@@ -7,10 +7,59 @@ package database
 
 import (
 	"context"
-	"database/sql"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const createUser = `-- name: CreateUser :one
+INSERT INTO users (
+    username,
+    email,
+    hashed_password,
+    favorite_color,
+    birthday
+) VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5
+)
+RETURNING id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
+`
+
+type CreateUserParams struct {
+	Username       string
+	Email          string
+	HashedPassword string
+	FavoriteColor  string
+	Birthday       time.Time
+}
+
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
+	row := q.db.QueryRowContext(ctx, createUser,
+		arg.Username,
+		arg.Email,
+		arg.HashedPassword,
+		arg.FavoriteColor,
+		arg.Birthday,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.HashedPassword,
+		&i.LastLoggedIn,
+		&i.FavoriteColor,
+		&i.Birthday,
+		&i.IsDeleted,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
 
 const getActiveUserById = `-- name: GetActiveUserById :one
 SELECT id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
@@ -87,6 +136,30 @@ func (q *Queries) GetActiveUsers(ctx context.Context, arg GetActiveUsersParams) 
 	return items, nil
 }
 
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
+FROM users
+WHERE email = $1
+`
+
+func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.HashedPassword,
+		&i.LastLoggedIn,
+		&i.FavoriteColor,
+		&i.Birthday,
+		&i.IsDeleted,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getUserById = `-- name: GetUserById :one
 SELECT id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
 FROM users
@@ -95,6 +168,30 @@ WHERE id = $1
 
 func (q *Queries) GetUserById(ctx context.Context, id uuid.UUID) (User, error) {
 	row := q.db.QueryRowContext(ctx, getUserById, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.HashedPassword,
+		&i.LastLoggedIn,
+		&i.FavoriteColor,
+		&i.Birthday,
+		&i.IsDeleted,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT id, username, email, hashed_password, last_logged_in, favorite_color, birthday, is_deleted, created_at, updated_at
+FROM users
+WHERE username = $1
+`
+
+func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByUsername, username)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -196,6 +293,17 @@ func (q *Queries) SoftDeleteUser(ctx context.Context, id uuid.UUID) (User, error
 	return i, err
 }
 
+const updateLastLoggedIn = `-- name: UpdateLastLoggedIn :exec
+UPDATE users
+SET last_logged_in = now()
+WHERE id = $1
+`
+
+func (q *Queries) UpdateLastLoggedIn(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, updateLastLoggedIn, id)
+	return err
+}
+
 const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET
@@ -214,7 +322,7 @@ type UpdateUserParams struct {
 	Email          string
 	Username       string
 	HashedPassword string
-	Birthday       sql.NullTime
+	Birthday       time.Time
 	FavoriteColor  string
 }
 

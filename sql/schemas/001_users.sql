@@ -6,7 +6,7 @@ CREATE TABLE users (
     hashed_password TEXT NOT NULL,
     last_logged_in TIMESTAMP,
     favorite_color TEXT NOT NULL DEFAULT '149BFC',
-    birthday DATE,
+    birthday DATE NOT NULL,
     is_deleted BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP DEFAULT now(),

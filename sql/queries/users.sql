@@ -1,7 +1,33 @@
+-- name: CreateUser :one
+INSERT INTO users (
+    username,
+    email,
+    hashed_password,
+    favorite_color,
+    birthday
+) VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5
+)
+RETURNING *;
+
 -- name: GetUserById :one
 SELECT *
 FROM users
 WHERE id = $1;
+
+-- name: GetUserByEmail :one
+SELECT *
+FROM users
+WHERE email = $1;
+
+-- name: GetUserByUsername :one
+SELECT *
+FROM users
+WHERE username = $1;
 
 -- name: GetUsers :many
 SELECT
@@ -38,6 +64,11 @@ SET
     updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- name: UpdateLastLoggedIn :exec
+UPDATE users
+SET last_logged_in = now()
+WHERE id = $1;
 
 -- name: SoftDeleteUser :one
 UPDATE users
