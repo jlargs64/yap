@@ -1,5 +1,7 @@
 # yap
 
+**WARNING**: This is an early WIP!
+
 Ever want to yap in your terminal? Introducing **yap**! A TUI based social media
 platform designed to not hold your attention like o
 
